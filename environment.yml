@@ -1,0 +1,18 @@
+name: gcd-slam
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip
+  - pytorch=2.3.1
+  - torchvision=0.18.1
+  - pytorch-cuda=12.1
+  - cmake
+  - ninja
+  - eigen
+  - gcc_linux-64=11
+  - gxx_linux-64=11
+  - ffmpeg
