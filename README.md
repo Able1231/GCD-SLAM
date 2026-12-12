@@ -68,22 +68,6 @@ DytanVO uses MiDaS source under `thirdparty/MiDaS/`; its DPT-Large checkpoint
 is fetched by Torch Hub on the first dynamic run. Bonn and DROID-W loop closure
 use the MegaLoc checkpoint at `checkpoint/megaloc.torch`.
 
-Loop closure excludes very short-tail submaps by default: a submap must contain
-strictly more than one third of `submap_size` frames to participate as either a
-loop query or a loop-map candidate. For example, a submap of 16 requires at
-least 6 frames, while a submap of 50 requires at least 17 frames. Shorter final
-submaps remain available for tracking and mapping.
-
-When ICP refinement succeeds, its pose-graph factor is added alongside the
-native SDF/MegaLoc loop factor. The two measurements are jointly fused during
-GTSAM optimization; the native factor is not deleted. If ICP is rejected, the
-native factor remains by itself.
-
-Confidence filtering supports both an absolute threshold and a percentile:
-`--confidence_threshold_mode absolute --confidence_threshold 1.5` keeps the
-existing behavior, while `--confidence_threshold_mode percentile
---confidence_threshold 25` removes the lowest-confidence 25% independently in
-each submap. Dynamic TUM uses the latter setting by default in its launcher.
 
 ## Run
 
