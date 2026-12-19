@@ -33,7 +33,7 @@ for seq in "${SEQUENCES[@]}"; do
   echo "[start] tum/$seq"
   python run_da3_slam.py \
     --image_folder "$image_dir" --ckpt "$DA3_MODEL" --num_frames -1 \
-    --submap_size 32 --overlap_size 1 --min_disparity "$MIN_DISPARITY" \
+    --submap_size 50 --overlap_size 1 --min_disparity "$MIN_DISPARITY" \
     --num_iterations 100 --final_finetune_iterations 15000 \
     --enable_loop_closure --loop_detector sdf_megaloc \
     --save_path_parent "$OUT_ROOT" --save_path "tum/$seq" \
