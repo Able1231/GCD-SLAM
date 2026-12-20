@@ -6,9 +6,6 @@ world-to-camera extrinsics and intrinsics; GCD-SLAM's
 ``scene.scene_model.SceneModel`` (3D Gaussian) consumes them and renders the
 reconstruction.
 
-This is the first milestone ("先跑 da3+geogs 的渲染"): a single DA3 window ->
-Gaussian map -> render. Submap pose graph / loop closure / optical-flow
-keyframing are added later.
 """
 import argparse
 import glob
