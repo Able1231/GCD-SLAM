@@ -1,4 +1,4 @@
-"""DA3-backed port of the VGGT-SLAM factor-graph solver (geogs-slam's vggt_slam).
+"""DA3-backed port of the VGGT-SLAM factor-graph solver.
 
 VGGT-SLAM builds an SE(3) pose graph over submaps: each submap contributes one
 node, consecutive submaps are linked by an inter-submap relative pose (with a
@@ -6,7 +6,7 @@ Sim(3) scale alignment), and detected loop closures add extra between-factors.
 This module keeps that machinery verbatim but replaces the VGGT geometry frontend
 (``run_predictions`` + ``pose_encoding_to_extri_intri``) with DepthAnything3.
 
-The DA3 ``result`` dict (from FAstGO's motion_filter) carries exactly what the
+The DA3 ``result`` dict carries exactly what the
 graph needs:
 
     gt_color    : list of uint8 [H, W, 3]
@@ -75,7 +75,7 @@ class DA3Solver:
         )
 
     # ------------------------------------------------------------------ #
-    # DA3 frontend (replaces VGGT-SLAM's run_predictions)                #
+    # DA3 frontend                                                       #
     # ------------------------------------------------------------------ #
     def run_da3(self, result, max_loops=1, min_sim_thres=0.5):
         rgb_list = result["gt_color"]
@@ -142,7 +142,7 @@ class DA3Solver:
         return predictions
 
     # ------------------------------------------------------------------ #
-    # Graph construction (verbatim VGGT-SLAM add_points)                 #
+    # Graph construction                                                 #
     # ------------------------------------------------------------------ #
     def add_points(self, predictions):
         images = predictions["images"]
@@ -343,7 +343,7 @@ class DA3Solver:
                 )
 
     # ------------------------------------------------------------------ #
-    # Optimization (mirrors geogs-slam run.py)                           #
+    # Optimization                                                       #
     # ------------------------------------------------------------------ #
     def optimize(self):
         self.graph.optimize()
