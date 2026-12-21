@@ -22,6 +22,12 @@ adapter removes DytanVO's internal MiDaS inference and consumes the metric DA3
 depth supplied by GCD-SLAM for its geometric motion cues. No MiDaS repository
 or checkpoint is needed.
 
+For GCD-SLAM's motion-only path, place only `segnet-kitti.pth` under
+`thirdparty/DytanVO_main/models/`. DA3 provides the relative pose, so
+`posenet.pkl` is not loaded. Optical flow is still computed by the VCN flow
+branch inside the segmentation network using `segnet-kitti.pth`; DytanVO's
+separate `flownet.pkl` is not loaded.
+
 Each project retains its own license and notices. Review upstream terms before
 use or redistribution. Model checkpoints are separate downloads; see the main
 README for expected paths and access requirements.

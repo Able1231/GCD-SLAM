@@ -247,9 +247,9 @@ class SemanticMotionPipeline:
             self.run_dytan_vo = run_dytan_vo
 
             self.dytan_model = DytanVO(
-                flow_model_name="flownet.pkl",
+                flow_model_name=None,
                 vo_model_name=None,
-                pose_model_name="posenet.pkl",
+                pose_model_name=None,
                 seg_model_name=dytan_seg_checkpoint,
                 image_height=448,
                 image_width=640,

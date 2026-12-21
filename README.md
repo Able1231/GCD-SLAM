@@ -59,10 +59,14 @@ DA3 and MegaLoc are read from these local paths by the runners and loop
 closure code. Third-party source repositories are fetched separately by
 `scripts/fetch_thirdparty.sh`; only their official links are stored here.
 
-For dynamic runs, download the DytanVO pretrained archive from its upstream
-project and unpack it into `thirdparty/DytanVO_main/models/`. Expected files
-include `flownet.pkl`, `posenet.pkl`, and `segnet-kitti.pth`. These weights are
-not uploaded; see [`thirdparty/README.md`](thirdparty/README.md).
+For dynamic runs, download the DytanVO segmentation checkpoint and place
+`segnet-kitti.pth` in `thirdparty/DytanVO_main/models/`. GCD-SLAM runs DytanVO
+in motion-only mode: DA3 supplies the relative camera pose directly, so the
+VONet pose checkpoint (`posenet.pkl`) is not loaded. Optical flow is still
+computed by the VCN flow branch inside DytanVO's segmentation network using
+`segnet-kitti.pth`; the separate VONet flow checkpoint (`flownet.pkl`) is not
+loaded. These weights are not uploaded; see
+[`thirdparty/README.md`](thirdparty/README.md).
 
 Dynamic motion estimation uses the metric depth predicted by DA3. The DA3 depth
 map is passed to DytanVO and converted to disparity for its geometric motion
