@@ -84,18 +84,37 @@ MAPPING_CONFIG = {
 
 
 def save_dynamic_mask_and_json(directory, frame_index, frame_name, dynamic_mask,
-                               metadata):
-    """Save the final binary dynamic mask and its JSON sidecar only."""
+                               metadata, motion_probability=None):
+    """Save a binary mask, an optional red/blue motion map, and JSON metadata."""
     os.makedirs(directory, exist_ok=True)
     cv2.imwrite(
         os.path.join(directory, f"{frame_name}_dynamic.png"),
         np.asarray(dynamic_mask, dtype=np.uint8) * 255,
     )
+    if motion_probability is not None:
+        probability = np.squeeze(np.asarray(motion_probability, dtype=np.float32))
+        probability = np.clip(
+            np.nan_to_num(probability, nan=0.0, posinf=1.0, neginf=0.0),
+            0.0, 1.0,
+        )
+        # Blue means low motion probability, white is the midpoint, and red
+        # means high probability (a blue-white-red diverging color scale).
+        probability_u8 = probability * 255.0
+        blue = np.clip(510.0 - 2.0 * probability_u8, 0.0, 255.0)
+        green = 255.0 - np.abs(510.0 * probability - 255.0)
+        red = np.clip(2.0 * probability_u8, 0.0, 255.0)
+        probability_bgr = np.stack((blue, green, red), axis=-1).astype(np.uint8)
+        cv2.imwrite(
+            os.path.join(directory, f"{frame_name}_probability.png"),
+            probability_bgr,
+        )
     payload = {
         "frame_index": int(frame_index),
         "frame_name": str(frame_name),
         **metadata,
     }
+    if motion_probability is not None:
+        payload["probability_colormap"] = "blue=low, red=high"
     with open(os.path.join(directory, f"{frame_name}_regions.json"), "w",
               encoding="utf-8") as stream:
         json.dump(payload, stream, ensure_ascii=False, indent=2)
@@ -197,6 +216,8 @@ def main():
     ap.add_argument("--dytan_seg_checkpoint", default="segnet-kitti.pth")
     ap.add_argument("--semantic_max_tags", type=int, default=32)
     ap.add_argument("--semantic_detection_threshold", type=float, default=0.35)
+    ap.add_argument("--sam3_mask_nms_iou_threshold", type=float, default=0.7,
+                    help="mask IoU threshold for class-agnostic SAM3 duplicate suppression")
     ap.add_argument("--semantic_memory_min_frames", type=int, default=2,
                     help="distinct frames needed to remember a dynamic category within a submap")
     ap.add_argument("--semantic_stride", type=int, default=1,
@@ -225,6 +246,8 @@ def main():
         ap.error("--overlap_motion_masks cannot be combined with --enable_semantic_motion")
     if not 0.0 <= args.semantic_aggregation_percent <= 100.0:
         ap.error("--semantic_aggregation_percent must be between 0 and 100")
+    if not 0.0 <= args.sam3_mask_nms_iou_threshold <= 1.0:
+        ap.error("--sam3_mask_nms_iou_threshold must be between 0 and 1")
     excluded_output_time = 0.0
     excluded_model_load_time = 0.0
     excluded_final_finetune_time = 0.0
@@ -248,47 +271,55 @@ def main():
     torch.random.manual_seed(0)
     torch.cuda.manual_seed(0)
     np.random.seed(0)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = os.environ.get(
+        "GCD_SLAM_DA3_DEVICE", "cuda:0" if torch.cuda.is_available() else "cpu"
+    )
+    semantic_device = os.environ.get("GCD_SLAM_SEMANTIC_DEVICE", device)
+    if device.startswith("cuda"):
+        torch.cuda.set_device(torch.device(device))
     semantic_pipeline = None
     overlap_motion_pipeline = None
     semantic_cache = {}
     if args.enable_semantic_motion:
         from scene.semantic_motion import SemanticMotionPipeline
         load_start_time = time.perf_counter()
-        semantic_pipeline = SemanticMotionPipeline(
-            ram_repo=args.ram_repo,
-            ram_checkpoint=args.ram_checkpoint,
-            sam3_checkpoint=args.sam3_checkpoint,
-            sam3_repo=args.sam3_repo,
-            dytan_repo=args.dytan_repo,
-            dytan_seg_checkpoint=args.dytan_seg_checkpoint,
-            max_tags=args.semantic_max_tags,
-            detection_threshold=args.semantic_detection_threshold,
-            device=device,
-            reprojection_weight=0.5 * args.semantic_lambda,
-            angle_weight=0.5 * (1.0 - args.semantic_lambda),
-        )
-        if device == "cuda":
-            torch.cuda.synchronize()
+        with torch.cuda.device(semantic_device):
+            semantic_pipeline = SemanticMotionPipeline(
+                ram_repo=args.ram_repo,
+                ram_checkpoint=args.ram_checkpoint,
+                sam3_checkpoint=args.sam3_checkpoint,
+                sam3_repo=args.sam3_repo,
+                dytan_repo=args.dytan_repo,
+                dytan_seg_checkpoint=args.dytan_seg_checkpoint,
+                max_tags=args.semantic_max_tags,
+                detection_threshold=args.semantic_detection_threshold,
+                device=semantic_device,
+                reprojection_weight=0.5 * args.semantic_lambda,
+                angle_weight=0.5 * (1.0 - args.semantic_lambda),
+                sam3_mask_nms_iou_threshold=args.sam3_mask_nms_iou_threshold,
+            )
+        if semantic_device.startswith("cuda"):
+            torch.cuda.synchronize(torch.device(semantic_device))
         excluded_model_load_time += time.perf_counter() - load_start_time
     if args.overlap_motion_masks:
         from scene.semantic_motion import SemanticMotionPipeline
         load_start_time = time.perf_counter()
-        overlap_motion_pipeline = SemanticMotionPipeline(
-            ram_repo=args.ram_repo,
-            ram_checkpoint=args.ram_checkpoint,
-            sam3_checkpoint=args.sam3_checkpoint,
-            sam3_repo=args.sam3_repo,
-            dytan_repo=args.dytan_repo,
-            dytan_seg_checkpoint=args.dytan_seg_checkpoint,
-            device=device,
-            enable_semantic=False,
-            enable_motion=True,
-            reprojection_weight=0.5 * args.semantic_lambda,
-            angle_weight=0.5 * (1.0 - args.semantic_lambda),
-        )
-        if device == "cuda":
-            torch.cuda.synchronize()
+        with torch.cuda.device(semantic_device):
+            overlap_motion_pipeline = SemanticMotionPipeline(
+                ram_repo=args.ram_repo,
+                ram_checkpoint=args.ram_checkpoint,
+                sam3_checkpoint=args.sam3_checkpoint,
+                sam3_repo=args.sam3_repo,
+                dytan_repo=args.dytan_repo,
+                dytan_seg_checkpoint=args.dytan_seg_checkpoint,
+                device=semantic_device,
+                enable_semantic=False,
+                enable_motion=True,
+                reprojection_weight=0.5 * args.semantic_lambda,
+                angle_weight=0.5 * (1.0 - args.semantic_lambda),
+            )
+        if semantic_device.startswith("cuda"):
+            torch.cuda.synchronize(torch.device(semantic_device))
         excluded_model_load_time += time.perf_counter() - load_start_time
 
     # ---------------------------------------------------------------- images
@@ -326,8 +357,8 @@ def main():
     print("Loading DA3 model...", flush=True)
     load_start_time = time.perf_counter()
     model = DepthAnything3.from_pretrained(args.ckpt).to(device).eval()
-    if device == "cuda":
-        torch.cuda.synchronize()
+    if device.startswith("cuda"):
+        torch.cuda.synchronize(torch.device(device))
     excluded_model_load_time += time.perf_counter() - load_start_time
 
     # ---------------------------------------------------------------- solver
@@ -478,18 +509,20 @@ def main():
             sx = 640.0 / depth.shape[2]
             sy = 448.0 / depth.shape[1]
             k = intrinsics[0]
-            dynamic, motion = overlap_motion_pipeline.infer_motion_mask(
-                current_bgr,
-                neighbor_bgr,
-                (float(k[0, 0] * sx), float(k[1, 1] * sy),
-                 float(k[0, 2] * sx), float(k[1, 2] * sy)),
-                current_c2w,
-                neighbor_c2w,
-                motion_cache_keys=(
-                    (args.image_folder, idxs[0]),
-                    (args.image_folder, idxs[1]),
-                ),
-            )
+            with torch.cuda.device(semantic_device):
+                dynamic, motion = overlap_motion_pipeline.infer_motion_mask(
+                    current_bgr,
+                    neighbor_bgr,
+                    (float(k[0, 0] * sx), float(k[1, 1] * sy),
+                     float(k[0, 2] * sx), float(k[1, 2] * sy)),
+                    current_c2w,
+                    neighbor_c2w,
+                    motion_cache_keys=(
+                        (args.image_folder, idxs[0]),
+                        (args.image_folder, idxs[1]),
+                    ),
+                    depth_prior=depth[0],
+                )
             dynamic = cv2.resize(
                 dynamic.astype(np.uint8), (depth.shape[2], depth.shape[1]),
                 interpolation=cv2.INTER_NEAREST,
@@ -512,6 +545,7 @@ def main():
                         "dynamic_pixels": int(dynamic.sum()),
                         "total_pixels": int(dynamic.size),
                     },
+                    motion_probability=motion,
                 )
                 excluded_output_time += time.perf_counter() - output_start_time
             print(
@@ -541,9 +575,10 @@ def main():
             ]
 
             if semantic_inputs:
-                shared_tags, sampled_ram_tags = semantic_pipeline.collect_shared_tags(
-                    [image_bgr for _, image_bgr, _ in semantic_inputs]
-                )
+                with torch.cuda.device(semantic_device):
+                    shared_tags, sampled_ram_tags = semantic_pipeline.collect_shared_tags(
+                        [image_bgr for _, image_bgr, _ in semantic_inputs]
+                    )
                 frame_ram_tags = {
                     global_i: sampled_ram_tags[sample_i]
                     for sample_i, (global_i, _, _) in enumerate(semantic_inputs)
@@ -610,22 +645,24 @@ def main():
                         float(k[0, 0] * sx), float(k[1, 1] * sy),
                         float(k[0, 2] * sx), float(k[1, 2] * sy),
                     )
-                    motion_mask, motion = semantic_pipeline.infer_motion_mask(
-                        current_bgr, neighbor_bgr, dytan_intrinsics,
-                        current_pose, neighbor_pose,
-                        motion_cache_keys=(
-                            (args.image_folder, global_i),
-                            (args.image_folder, query_global_i),
-                        ),
-                    )
-                    (dynamic, motion, semantic_mask, _, region_scores, region_masks,
-                     instance_id_map) = (
-                        semantic_pipeline.infer_with_motion_mask(
-                            current_bgr, motion_mask, motion_probability=motion,
-                            query_tags=shared_tags,
-                            aggregation_percent=args.semantic_aggregation_percent,
+                    with torch.cuda.device(semantic_device):
+                        motion_mask, motion = semantic_pipeline.infer_motion_mask(
+                            current_bgr, neighbor_bgr, dytan_intrinsics,
+                            current_pose, neighbor_pose,
+                            motion_cache_keys=(
+                                (args.image_folder, global_i),
+                                (args.image_folder, query_global_i),
+                            ),
+                            depth_prior=depth[local_i],
                         )
-                    )
+                        (dynamic, motion, semantic_mask, _, region_scores, region_masks,
+                         instance_id_map) = (
+                            semantic_pipeline.infer_with_motion_mask(
+                                current_bgr, motion_mask, motion_probability=motion,
+                                query_tags=shared_tags,
+                                aggregation_percent=args.semantic_aggregation_percent,
+                            )
+                        )
                 submap_records.append({
                     "global_i": global_i,
                     "local_i": local_i,
@@ -659,11 +696,6 @@ def main():
                     if region["dynamic"]
                 )
                 record["dynamic_instance_ids"] = dynamic_instance_ids
-                record["dynamic_instance_id_map"] = np.where(
-                    np.isin(record["instance_id_map"], dynamic_instance_ids),
-                    record["instance_id_map"], 0,
-                ).astype(np.uint16)
-                record["dynamic"] = record["dynamic_instance_id_map"] > 0
                 global_i = record["global_i"]
                 semantic_cache[global_i] = (record["dynamic"], None, None, None)
 
@@ -726,8 +758,12 @@ def main():
                             "shared_tags": shared_tags,
                             "dynamic_tag_memory": dynamic_tag_memory,
                             "dynamic_instance_ids": record["dynamic_instance_ids"],
+                            "sam3_mask_nms_iou_threshold": (
+                                args.sam3_mask_nms_iou_threshold
+                            ),
                             "regions": record["region_scores"],
                         },
+                        motion_probability=record["motion"],
                     )
                     excluded_output_time += time.perf_counter() - output_start_time
                 print(f"[semantic] frame={global_i} query={record['query_i']} "
@@ -894,22 +930,22 @@ def main():
     if args.final_finetune_iterations > 0:
         print(f"Running global finetune: {args.final_finetune_iterations} steps",
               flush=True)
-        if device == "cuda":
-            torch.cuda.synchronize()
+        if device.startswith("cuda"):
+            torch.cuda.synchronize(torch.device(device))
         finetune_start_time = time.perf_counter()
         scene_model.optimization_loop(
             args.final_finetune_iterations,
             finetuning=True,
             optimize_pose=args.refine_pose_optimization,
         )
-        if device == "cuda":
-            torch.cuda.synchronize()
+        if device.startswith("cuda"):
+            torch.cuda.synchronize(torch.device(device))
         excluded_final_finetune_time = time.perf_counter() - finetune_start_time
         print(f"DA3_SLAM_FINAL_FINETUNE_RUNTIME {excluded_final_finetune_time:.3f}s",
               flush=True)
 
-    if device == "cuda":
-        torch.cuda.synchronize()
+    if device.startswith("cuda"):
+        torch.cuda.synchronize(torch.device(device))
     algorithm_elapsed = (
         time.perf_counter() - algorithm_start_time - excluded_output_time
         - excluded_model_load_time - excluded_final_finetune_time

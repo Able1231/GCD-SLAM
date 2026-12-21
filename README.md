@@ -64,8 +64,11 @@ project and unpack it into `thirdparty/DytanVO_main/models/`. Expected files
 include `flownet.pkl`, `posenet.pkl`, and `segnet-kitti.pth`. These weights are
 not uploaded; see [`thirdparty/README.md`](thirdparty/README.md).
 
-DytanVO uses MiDaS source under `thirdparty/MiDaS/`; its DPT-Large checkpoint
-is fetched by Torch Hub on the first dynamic run. Bonn and DROID-W loop closure
+Dynamic motion estimation uses the metric depth predicted by DA3. The DA3 depth
+map is passed to DytanVO and converted to disparity for its geometric motion
+cues; DytanVO's internal MiDaS inference is disabled. Therefore, no MiDaS
+source checkout or checkpoint is required. The fetch script applies the
+GCD-SLAM adapter patch after downloading DytanVO. Bonn and DROID-W loop closure
 use the MegaLoc checkpoint at `checkpoint/megaloc.torch`.
 
 

@@ -9,7 +9,6 @@ checkpoints/
 thirdparty/*
 !thirdparty/README.md
 thirdparty/DytanVO_main/models/
-thirdparty/MiDaS/weights/*.pt
 thirdparty/DytanVO_main/Network/rigidmask/networks/DCNv2/build/
 thirdparty/DytanVO_main/Network/rigidmask/networks/DCNv2/*.egg-info/
 thirdparty/diff-gaussian-rasterization/build/

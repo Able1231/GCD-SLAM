@@ -24,8 +24,14 @@ clone_if_missing https://github.com/facebookresearch/sam3.git \
   "$THIRDPARTY/sam3-main"
 clone_if_missing https://github.com/castacks/DytanVO.git \
   "$THIRDPARTY/DytanVO_main"
-clone_if_missing https://github.com/isl-org/MiDaS.git \
-  "$THIRDPARTY/MiDaS"
+if ! grep -q 'DytanVO requires the DA3 depth prior' \
+    "$THIRDPARTY/DytanVO_main/Network/rigidmask/VCNplus.py"; then
+  echo "Applying the GCD-SLAM DA3 depth-prior adapter to DytanVO"
+  patch -d "$THIRDPARTY/DytanVO_main" -p1 \
+    < "$ROOT/patches/dytanvo_da3_depth.patch"
+else
+  echo "[skip] DytanVO already uses the DA3 depth prior"
+fi
 clone_if_missing https://github.com/graphdeco-inria/simple-knn.git \
   "$THIRDPARTY/simple-knn"
 clone_if_missing https://github.com/graphdeco-inria/diff-gaussian-rasterization.git \

@@ -59,6 +59,43 @@ def _labeled_regions(regions):
         yield instance_id, f"{tag}#{counts[tag]}", mask, score
 
 
+def mask_nms(regions, iou_threshold: float = 0.7):
+    """Suppress near-duplicate SAM masks across text prompts using mask IoU."""
+    if len(regions) < 2:
+        return list(regions)
+
+    h, w = regions[0][1].shape
+    nms_w, nms_h = min(w, 320), min(h, 180)
+    reduced_masks = []
+    for _, mask, _ in regions:
+        reduced = cv2.resize(
+            np.asarray(mask, dtype=np.uint8), (nms_w, nms_h),
+            interpolation=cv2.INTER_NEAREST,
+        ).astype(bool)
+        reduced_masks.append(reduced)
+    areas = np.asarray([mask.sum() for mask in reduced_masks], dtype=np.float32)
+    scores = np.asarray([
+        float(score) if np.isfinite(score) else 0.0
+        for _, _, score in regions
+    ], dtype=np.float32)
+    order = np.argsort(-scores, kind="stable")
+    kept = []
+    for candidate in order:
+        if kept:
+            candidate_mask = reduced_masks[candidate]
+            kept_masks = np.stack([reduced_masks[index] for index in kept])
+            intersections = np.count_nonzero(
+                kept_masks & candidate_mask[None, ...], axis=(1, 2)
+            ).astype(np.float32)
+            unions = areas[kept] + areas[candidate] - intersections
+            ious = intersections / np.maximum(unions, 1.0)
+            if np.any(ious > iou_threshold):
+                continue
+        kept.append(int(candidate))
+    kept_set = set(kept)
+    return [region for index, region in enumerate(regions) if index in kept_set]
+
+
 def build_dynamic_tag_memory(frame_region_scores, min_frames: int = 2):
     """Remember the top dynamic category, counting each category once per frame."""
     frame_ids_by_tag = {}
@@ -114,6 +151,7 @@ class SemanticMotionPipeline:
         enable_semantic: bool = True,
         reprojection_weight: float = 0.125,
         angle_weight: float = 0.375,
+        sam3_mask_nms_iou_threshold: float = 0.7,
     ):
         self.device = torch.device(device)
         if self.device.type != "cuda":
@@ -191,6 +229,7 @@ class SemanticMotionPipeline:
             self.FindQueryLoaded = FindQueryLoaded
             self.InferenceMetadata = InferenceMetadata
         self.detection_threshold = detection_threshold
+        self.sam3_mask_nms_iou_threshold = float(sam3_mask_nms_iou_threshold)
 
         self.dytan_model = None
         self.run_dytan_vo = None
@@ -204,9 +243,8 @@ class SemanticMotionPipeline:
                 )
             dytan_package = "thirdparty.DytanVO_main"
             DytanVO = importlib.import_module(f"{dytan_package}.DytanVO").DytanVO
-            self.run_dytan_vo = importlib.import_module(
-                f"{dytan_package}.run_seg"
-            ).run_dytan_vo
+            from gcd_slam.dytan_adapter import run_dytan_vo
+            self.run_dytan_vo = run_dytan_vo
 
             self.dytan_model = DytanVO(
                 flow_model_name="flownet.pkl",
@@ -307,7 +345,7 @@ class SemanticMotionPipeline:
                 if mask.any():
                     score = float(scores[j]) if scores is not None and j < len(scores) else 1.0
                     regions.append((tag, mask, score))
-        return regions
+        return mask_nms(regions, self.sam3_mask_nms_iou_threshold)
 
     @torch.inference_mode()
     def segment_semantic(self, image_bgr: np.ndarray):
@@ -344,7 +382,8 @@ class SemanticMotionPipeline:
                                  intrinsics: tuple[float, float, float, float],
                                  current_c2w: np.ndarray,
                                  neighbor_c2w: np.ndarray,
-                                 motion_cache_keys=None):
+                                 motion_cache_keys=None,
+                                 depth_prior: np.ndarray | torch.Tensor | None = None):
         """Run DytanVO and return its predicted binary motion mask and probability."""
         if self.dytan_model is None:
             raise RuntimeError("DytanVO motion inference is disabled")
@@ -359,6 +398,7 @@ class SemanticMotionPipeline:
             iter_num=1,
             motion_only=True,
             motion_cache_keys=motion_cache_keys,
+            depth_prior=depth_prior,
         )
         if hasattr(motion, "detach"):
             motion = motion.detach().cpu().numpy()
@@ -405,20 +445,25 @@ class SemanticMotionPipeline:
         tags = self._ram_tags(image_bgr) if query_tags is None else query_tags
         regions = self._sam3_regions(image_bgr, tags)
         semantic = np.zeros(moving.shape, dtype=bool)
-        colors = np.zeros((*moving.shape, 3), dtype=np.uint8)
         instance_id_map = np.zeros(moving.shape, dtype=np.uint16)
         labeled_regions = list(_labeled_regions(regions))
         for instance_id, _, mask, _ in labeled_regions:
             semantic |= mask
-            colors[mask] = _instance_color(instance_id)
             instance_id_map[mask] = instance_id
 
         aggregation_threshold = float(np.clip(aggregation_percent, 0.0, 100.0)) / 100.0
-        dynamic = compute_dynamic_class_mask(colors, moving, threshold=aggregation_threshold)
+        # Classify each SAM region independently, then union dynamic regions.
+        # A single per-pixel instance-id image loses pixels where overlapping
+        # regions overwrite one another (for example, a static room mask over a
+        # dynamic person mask).
+        dynamic = np.zeros(moving.shape, dtype=bool)
         region_scores = []
         region_masks = []
         for instance_id, label, mask, detector_score in labeled_regions:
             dynamic_pixel_ratio = float(moving[mask].mean())
+            region_dynamic = dynamic_pixel_ratio > aggregation_threshold
+            if region_dynamic:
+                dynamic |= mask
             region_scores.append({
                 "tag": label,
                 "category": label.rsplit("#", 1)[0].casefold(),
@@ -426,7 +471,7 @@ class SemanticMotionPipeline:
                 "motion_probability": float(motion[mask].mean()),
                 "dynamic_pixel_ratio": dynamic_pixel_ratio,
                 "sam3_score": detector_score,
-                "dynamic": dynamic_pixel_ratio > aggregation_threshold,
+                "dynamic": region_dynamic,
             })
             region_masks.append((label.rsplit("#", 1)[0].casefold(), mask))
         return (dynamic, motion, semantic, tags, region_scores, region_masks,
@@ -450,23 +495,23 @@ class SemanticMotionPipeline:
         tags = self._ram_tags(image_bgr) if query_tags is None else query_tags
         regions = self._sam3_regions(image_bgr, tags)
         semantic = np.zeros(motion.shape, dtype=bool)
-        colors = np.zeros((*motion.shape, 3), dtype=np.uint8)
         instance_id_map = np.zeros(motion.shape, dtype=np.uint16)
         labeled_regions = list(_labeled_regions(regions))
         for instance_id, _, mask, _ in labeled_regions:
             semantic |= mask
-            colors[mask] = _instance_color(instance_id)
             instance_id_map[mask] = instance_id
 
         aggregation_threshold = float(np.clip(aggregation_percent, 0.0, 100.0)) / 100.0
-        dynamic = compute_dynamic_class_mask(
-            colors, motion >= probability_threshold, threshold=aggregation_threshold
-        )
+        moving = motion >= probability_threshold
+        dynamic = np.zeros(motion.shape, dtype=bool)
         region_scores = []
         for instance_id, label, mask, detector_score in labeled_regions:
             dynamic_pixel_ratio = float(
-                (motion[mask] >= probability_threshold).mean()
+                moving[mask].mean()
             )
+            region_dynamic = dynamic_pixel_ratio > aggregation_threshold
+            if region_dynamic:
+                dynamic |= mask
             region_scores.append({
                 "tag": label,
                 "category": label.rsplit("#", 1)[0].casefold(),
@@ -474,7 +519,7 @@ class SemanticMotionPipeline:
                 "motion_probability": float(motion[mask].mean()),
                 "dynamic_pixel_ratio": dynamic_pixel_ratio,
                 "sam3_score": detector_score,
-                "dynamic": dynamic_pixel_ratio > aggregation_threshold,
+                "dynamic": region_dynamic,
             })
         region_masks = [
             (label.rsplit("#", 1)[0].casefold(), mask)
@@ -499,7 +544,8 @@ class SemanticMotionPipeline:
     def infer(self, image_bgr: np.ndarray, neighbor_bgr: np.ndarray,
               intrinsics: tuple[float, float, float, float],
               current_c2w: np.ndarray,
-              neighbor_c2w: np.ndarray):
+              neighbor_c2w: np.ndarray,
+              depth_prior: np.ndarray | torch.Tensor | None = None):
         """Return dynamic mask, motion map, tags, and per-region motion scores."""
         if self.dytan_model is None:
             raise RuntimeError("DytanVO motion inference is disabled")
@@ -515,6 +561,7 @@ class SemanticMotionPipeline:
             seg_thresh=0.5,
             iter_num=1,
             motion_only=True,
+            depth_prior=depth_prior,
         )
         if hasattr(motion, "detach"):
             motion = motion.detach().cpu().numpy()
