@@ -16,19 +16,6 @@ python -m pip install -r requirements.txt
 ./scripts/install_cuda_extensions.sh
 ```
 
-The Conda environment installs PyTorch 2.3.1 with CUDA 12.1.
-`requirements.txt` pins the matching xFormers release so installing the official
-Depth Anything 3 package does not silently upgrade PyTorch, and keeps
-`pkg_resources` available for SAM3, installs its required COCO mask utilities,
-and includes the CUDA 12 CuPy 13.x package required by DytanVO while keeping
-NumPy below 2 for compatibility.
-The extension installer builds the Gaussian rasterizer,
-simple-knn, fused SSIM, and DytanVO's DCNv2 against the active PyTorch/CUDA.
-Compilation requires the CUDA toolkit and matching compiler to be available;
-the extension installer uses `CUDA_HOME` when set, otherwise locating CUDA from
-the active environment or `nvcc` on `PATH`, and builds extensions against the
-active PyTorch without pip build isolation.
-
 Model weight files are not included in this GitHub source tree: several are
 multiple gigabytes, GitHub rejects regular Git files over 100 MB, and SAM3 has
 separate access terms. Download the weights from their upstream model pages and
@@ -59,22 +46,6 @@ DA3 and MegaLoc are read from these local paths by the runners and loop
 closure code. Third-party source repositories are fetched separately by
 `scripts/fetch_thirdparty.sh`; only their official links are stored here.
 
-For dynamic runs, download the DytanVO segmentation checkpoint and place
-`segnet-kitti.pth` in `thirdparty/DytanVO_main/models/`. GCD-SLAM runs DytanVO
-in motion-only mode: DA3 supplies the relative camera pose directly, so the
-VONet pose checkpoint (`posenet.pkl`) is not loaded. Optical flow is still
-computed by the VCN flow branch inside DytanVO's segmentation network using
-`segnet-kitti.pth`; the separate VONet flow checkpoint (`flownet.pkl`) is not
-loaded. These weights are not uploaded; see
-[`thirdparty/README.md`](thirdparty/README.md).
-
-Dynamic motion estimation uses the metric depth predicted by DA3. The DA3 depth
-map is passed to DytanVO and converted to disparity for its geometric motion
-cues; DytanVO's internal MiDaS inference is disabled. Therefore, no MiDaS
-source checkout or checkpoint is required. The fetch script applies the
-GCD-SLAM adapter patch after downloading DytanVO. Bonn and DROID-W loop closure
-use the MegaLoc checkpoint at `checkpoint/megaloc.torch`.
-
 
 ## Run
 
@@ -93,6 +64,7 @@ Download the model files separately before running. The repository keeps
 `checkpoint/` in Git with a placeholder file, while ignoring the large model
 weights themselves.
 
+<!--
 ## References
 
 1. R. Gao, L. Jin, and Y. Zhang, “GeoGS-SLAM: Online Monocular Reconstruction
@@ -114,3 +86,4 @@ weights themselves.
    pp. 4048–4055, doi:
    [10.1109/ICRA48891.2023.10161306](https://doi.org/10.1109/ICRA48891.2023.10161306).
    [Code](https://github.com/castacks/DytanVO).
+-->
