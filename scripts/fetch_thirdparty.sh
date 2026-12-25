@@ -20,8 +20,10 @@ clone_if_missing() {
 
 clone_if_missing https://github.com/xinyu1205/recognize-anything.git \
   "$THIRDPARTY/recognize-anything-main"
+cp -a "$THIRDPARTY/ram-overrides/." "$THIRDPARTY/recognize-anything-main/"
 clone_if_missing https://github.com/facebookresearch/sam3.git \
   "$THIRDPARTY/sam3-main"
+cp -a "$THIRDPARTY/sam3-overrides/." "$THIRDPARTY/sam3-main/"
 if [[ -f "$THIRDPARTY/DytanVO_main/run_seg.py" ]]; then
   echo "[skip] bundled customized DytanVO source"
 else
