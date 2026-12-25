@@ -24,8 +24,6 @@ clone_if_missing https://github.com/facebookresearch/sam3.git \
   "$THIRDPARTY/sam3-main"
 clone_if_missing https://github.com/castacks/DytanVO.git \
   "$THIRDPARTY/DytanVO_main"
-clone_if_missing https://github.com/isl-org/MiDaS.git \
-  "$THIRDPARTY/MiDaS"
 clone_if_missing https://github.com/graphdeco-inria/simple-knn.git \
   "$THIRDPARTY/simple-knn"
 clone_if_missing https://github.com/graphdeco-inria/diff-gaussian-rasterization.git \

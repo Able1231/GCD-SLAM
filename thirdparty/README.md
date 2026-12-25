@@ -12,7 +12,6 @@ This script clones the following official repositories:
 - RAM: <https://github.com/xinyu1205/recognize-anything>
 - SAM3: <https://github.com/facebookresearch/sam3>
 - DytanVO: <https://github.com/castacks/DytanVO>
-- MiDaS: <https://github.com/isl-org/MiDaS>
 - simple-knn: <https://github.com/graphdeco-inria/simple-knn>
 - diff-gaussian-rasterization: <https://github.com/graphdeco-inria/diff-gaussian-rasterization>
 - fused-ssim: <https://github.com/rahul-goel/fused-ssim>
