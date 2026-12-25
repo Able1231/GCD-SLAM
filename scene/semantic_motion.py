@@ -232,7 +232,7 @@ class SemanticMotionPipeline:
         self.sam3_mask_nms_iou_threshold = float(sam3_mask_nms_iou_threshold)
 
         self.dytan_model = None
-        self.run_dytan_vo = None
+        self.run_seg = None
         if enable_motion:
             fastgo_root = str(Path(dytan_repo).resolve().parents[1])
             sys.path.insert(0, fastgo_root)
@@ -243,9 +243,9 @@ class SemanticMotionPipeline:
                 )
             dytan_package = "thirdparty.DytanVO_main"
             DytanVO = importlib.import_module(f"{dytan_package}.DytanVO").DytanVO
-            self.run_dytan_vo = importlib.import_module(
+            self.run_seg = importlib.import_module(
                 f"{dytan_package}.run_seg"
-            ).run_dytan_vo
+            ).run_seg
 
             self.dytan_model = DytanVO(
                 flow_model_name="flownet.pkl",
@@ -388,7 +388,7 @@ class SemanticMotionPipeline:
         """Run DytanVO and return its predicted binary motion mask and probability."""
         if self.dytan_model is None:
             raise RuntimeError("DytanVO motion inference is disabled")
-        _, _, seg_mask, motion = self.run_dytan_vo(
+        _, _, seg_mask, motion = self.run_seg(
             self.dytan_model,
             image_bgr,
             neighbor_bgr,
@@ -552,7 +552,7 @@ class SemanticMotionPipeline:
             raise RuntimeError("DytanVO motion inference is disabled")
         tags = self._ram_tags(image_bgr)
         regions = self._sam3_regions(image_bgr, tags)
-        _, _, seg_mask, motion = self.run_dytan_vo(
+        _, _, seg_mask, motion = self.run_seg(
             self.dytan_model,
             image_bgr,
             neighbor_bgr,
