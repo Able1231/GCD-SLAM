@@ -3,6 +3,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+GPU_ID="${1:-${GPU_ID:-0}}"
+[[ "$GPU_ID" =~ ^[0-3]$ ]] || {
+  echo "GPU_ID must be 0, 1, 2, or 3; got: $GPU_ID" >&2
+  exit 2
+}
+export CUDA_VISIBLE_DEVICES="$GPU_ID"
 [[ -n "${CONDA_PREFIX:-}" ]] || { echo "Run: conda activate gcd-slam" >&2; exit 2; }
 DATA_ROOT=${WILDSLAM_ROOT:-data/wildgs}
 DA3_MODEL="$ROOT/checkpoint/DA3"
@@ -11,7 +17,7 @@ OUT_ROOT=${GCD_SLAM_RESULTS:-results/dynamic_wildslam}
 SEMANTIC_STRIDE=${SEMANTIC_STRIDE:-1}
 SEMANTIC_AGGREGATION_PERCENT=${SEMANTIC_AGGREGATION_PERCENT:-60}
 unset GCD_SLAM_BERT_TOKENIZER HF_HUB_OFFLINE TRANSFORMERS_OFFLINE
-read -r -a SEQUENCES <<< "${WILDSLAM_SEQUENCES:-ANYmal1 ball crowd person_tracking racket stones table_tracking1 umbrella}"
+read -r -a SEQUENCES <<< "${WILDSLAM_SEQUENCES:-person_tracking}"
 #read -r -a SEQUENCES <<< "${WILDSLAM_SEQUENCES:-person_tracking racket stones}"
 [[ -s "$DA3_MODEL/config.json" && -s "$DA3_MODEL/model.safetensors" ]] || {
   echo "Local DA3 weights not found: $DA3_MODEL" >&2
@@ -38,6 +44,8 @@ for seq in "${SEQUENCES[@]}"; do
     --image_folder "$image_dir" --num_frames -1 --ckpt "$DA3_MODEL" \
     --submap_size 32 --overlap_size 1 --min_disparity 25 \
     --num_iterations 50 --final_finetune_iterations 1000 --no_online_pose_optimization \
+    --loop_sdf_voxel_size 0.02 --loop_sdf_truncation 0.08 \
+    --sdf_init_points_per_submap 3000 \
     --enable_semantic_motion --semantic_output \
     --enable_loop_closure --loop_detector sdf_megaloc \
     --semantic_memory_min_frames 2 --semantic_stride "$SEMANTIC_STRIDE" \
