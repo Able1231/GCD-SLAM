@@ -521,7 +521,6 @@ def main():
                         (args.image_folder, idxs[0]),
                         (args.image_folder, idxs[1]),
                     ),
-                    depth_prior=depth[0],
                 )
             dynamic = cv2.resize(
                 dynamic.astype(np.uint8), (depth.shape[2], depth.shape[1]),
@@ -540,7 +539,7 @@ def main():
                 save_dynamic_mask_and_json(
                     semantic_dir, idxs[0], frame_stem, dynamic,
                     {
-                        "source": "dytan_seg_mask",
+                        "source": "motion_seg_mask",
                         "neighbor_frame_index": int(idxs[1]),
                         "dynamic_pixels": int(dynamic.sum()),
                         "total_pixels": int(dynamic.size),
@@ -550,7 +549,7 @@ def main():
                 excluded_output_time += time.perf_counter() - output_start_time
             print(
                 f"[overlap-motion] frame={idxs[0]} "
-                "source=dytan_seg_mask "
+                "source=motion_seg_mask "
                 f"dynamic_px={int(dynamic.sum())}/{dynamic.size}",
                 flush=True,
             )
@@ -653,7 +652,6 @@ def main():
                                 (args.image_folder, global_i),
                                 (args.image_folder, query_global_i),
                             ),
-                            depth_prior=depth[local_i],
                         )
                         (dynamic, motion, semantic_mask, _, region_scores, region_masks,
                          instance_id_map) = (
