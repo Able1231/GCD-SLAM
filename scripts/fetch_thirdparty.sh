@@ -28,7 +28,7 @@ else
   clone_if_missing https://github.com/castacks/DytanVO.git \
     "$THIRDPARTY/DytanVO_main"
 fi
-cp -a "$THIRDPARTY/DytanVO_custom/." "$THIRDPARTY/DytanVO_main/"
+cp -a "$THIRDPARTY/rigidseg/." "$THIRDPARTY/DytanVO_main/"
 clone_if_missing https://github.com/graphdeco-inria/simple-knn.git \
   "$THIRDPARTY/simple-knn"
 clone_if_missing https://github.com/graphdeco-inria/diff-gaussian-rasterization.git \

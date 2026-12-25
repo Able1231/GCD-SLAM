@@ -1,7 +1,7 @@
 # Third-party source projects
 
 GCD-SLAM includes the DytanVO-specific source customizations under
-`thirdparty/DytanVO_custom/`. Fetch the remaining upstream projects into
+`thirdparty/rigidseg/`. Fetch the remaining upstream projects into
 the directory names expected by GCD-SLAM with:
 
 ```bash
