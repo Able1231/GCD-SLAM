@@ -33,5 +33,6 @@ clone_if_missing https://github.com/camenduru/simple-knn.git \
   "$THIRDPARTY/simple-knn"
 clone_if_missing https://github.com/graphdeco-inria/diff-gaussian-rasterization.git \
   "$THIRDPARTY/diff-gaussian-rasterization"
+git -C "$THIRDPARTY/diff-gaussian-rasterization" submodule update --init --recursive
 clone_if_missing https://github.com/rahul-goel/fused-ssim.git \
   "$THIRDPARTY/fused-ssim"
