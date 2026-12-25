@@ -248,9 +248,9 @@ class SemanticMotionPipeline:
             ).run_dytan_vo
 
             self.dytan_model = DytanVO(
-                flow_model_name=None,
+                flow_model_name="flownet.pkl",
                 vo_model_name=None,
-                pose_model_name=None,
+                pose_model_name="posenet.pkl",
                 seg_model_name=dytan_seg_checkpoint,
                 image_height=448,
                 image_width=640,
@@ -383,7 +383,8 @@ class SemanticMotionPipeline:
                                  intrinsics: tuple[float, float, float, float],
                                  current_c2w: np.ndarray,
                                  neighbor_c2w: np.ndarray,
-                                 motion_cache_keys=None):
+                                 motion_cache_keys=None,
+                                 depth_prior: np.ndarray | torch.Tensor | None = None):
         """Run DytanVO and return its predicted binary motion mask and probability."""
         if self.dytan_model is None:
             raise RuntimeError("DytanVO motion inference is disabled")
@@ -398,6 +399,7 @@ class SemanticMotionPipeline:
             iter_num=1,
             motion_only=True,
             motion_cache_keys=motion_cache_keys,
+            depth_prior=depth_prior,
         )
         if hasattr(motion, "detach"):
             motion = motion.detach().cpu().numpy()
@@ -543,7 +545,8 @@ class SemanticMotionPipeline:
     def infer(self, image_bgr: np.ndarray, neighbor_bgr: np.ndarray,
               intrinsics: tuple[float, float, float, float],
               current_c2w: np.ndarray,
-              neighbor_c2w: np.ndarray):
+              neighbor_c2w: np.ndarray,
+              depth_prior: np.ndarray | torch.Tensor | None = None):
         """Return dynamic mask, motion map, tags, and per-region motion scores."""
         if self.dytan_model is None:
             raise RuntimeError("DytanVO motion inference is disabled")
@@ -559,6 +562,7 @@ class SemanticMotionPipeline:
             seg_thresh=0.5,
             iter_num=1,
             motion_only=True,
+            depth_prior=depth_prior,
         )
         if hasattr(motion, "detach"):
             motion = motion.detach().cpu().numpy()

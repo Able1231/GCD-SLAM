@@ -521,6 +521,7 @@ def main():
                         (args.image_folder, idxs[0]),
                         (args.image_folder, idxs[1]),
                     ),
+                    depth_prior=depth[0],
                 )
             dynamic = cv2.resize(
                 dynamic.astype(np.uint8), (depth.shape[2], depth.shape[1]),
@@ -652,6 +653,7 @@ def main():
                                 (args.image_folder, global_i),
                                 (args.image_folder, query_global_i),
                             ),
+                            depth_prior=depth[local_i],
                         )
                         (dynamic, motion, semantic_mask, _, region_scores, region_masks,
                          instance_id_map) = (
