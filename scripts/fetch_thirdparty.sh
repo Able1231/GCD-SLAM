@@ -29,7 +29,7 @@ else
     "$THIRDPARTY/DytanVO_main"
 fi
 cp -a "$THIRDPARTY/rigidseg/." "$THIRDPARTY/DytanVO_main/"
-clone_if_missing https://github.com/graphdeco-inria/simple-knn.git \
+clone_if_missing https://github.com/camenduru/simple-knn.git \
   "$THIRDPARTY/simple-knn"
 clone_if_missing https://github.com/graphdeco-inria/diff-gaussian-rasterization.git \
   "$THIRDPARTY/diff-gaussian-rasterization"
