@@ -17,7 +17,7 @@ OUT_ROOT=${GCD_SLAM_RESULTS:-results/dynamic_wildslam}
 SEMANTIC_STRIDE=${SEMANTIC_STRIDE:-1}
 SEMANTIC_AGGREGATION_PERCENT=${SEMANTIC_AGGREGATION_PERCENT:-60}
 unset GCD_SLAM_BERT_TOKENIZER HF_HUB_OFFLINE TRANSFORMERS_OFFLINE
-read -r -a SEQUENCES <<< "${WILDSLAM_SEQUENCES:-person_tracking}"
+read -r -a SEQUENCES <<< "${WILDSLAM_SEQUENCES:-ANYmal1 ball crowd person_tracking racket stones table_tracking1 umbrella}"
 #read -r -a SEQUENCES <<< "${WILDSLAM_SEQUENCES:-person_tracking racket stones}"
 [[ -s "$DA3_MODEL/config.json" && -s "$DA3_MODEL/model.safetensors" ]] || {
   echo "Local DA3 weights not found: $DA3_MODEL" >&2
