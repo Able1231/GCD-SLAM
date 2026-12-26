@@ -60,13 +60,6 @@ WILDSLAM_ROOT=/datasets/wildgs ./scripts/run_dynamic_wildslam.sh
 DROIDW_ROOT=/datasets/DROID-W ./scripts/run_dynamic_droidw.sh
 WAYMO_ROOT=/datasets/waymo/converted ./scripts/run_waymo.sh
 ```
-
-To reproduce the WildGS `person_tracking` run, set `WILDSLAM_ROOT` to the
-directory containing `person_tracking/rgb` and `person_tracking/groundtruth.txt`.
-The script defaults to that sequence and uses the backup run's 60% semantic
-aggregation, 0.02 m SDF voxel size, 0.08 m SDF truncation, and 3000 SDF
-initialization points per submap. `GPU_ID` defaults to 0.
-
 Download the model files separately before running. The repository keeps
 `checkpoint/` in Git with a placeholder file, while ignoring the large model
 weights themselves.
