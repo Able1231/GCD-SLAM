@@ -37,7 +37,6 @@ checkpoint/bpe_simple_vocab_16e6.txt.gz
 checkpoint/DA3/config.json
 checkpoint/DA3/model.safetensors
 checkpoint/megaloc.torch
-thirdparty/DytanVO_main/models/segnet-kitti.pth
 ```
 
 Dynamic semantic runs load the `bert-base-uncased` tokenizer online on first
